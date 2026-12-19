@@ -1,0 +1,1 @@
+"""Frostline Backend - Campus Winter Incident Coordinator"""

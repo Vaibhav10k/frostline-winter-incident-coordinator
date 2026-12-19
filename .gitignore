@@ -25,3 +25,22 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local backend data and secrets
+backend/*.db
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+build/
+dist/
