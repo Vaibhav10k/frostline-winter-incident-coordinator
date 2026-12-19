@@ -1,0 +1,260 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Frostline - Campus Winter Incident Coordinator
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.11
+    Architecture: arm64
+    Environment:
+      Variables:
+        ENVIRONMENT: production
+        AI_PROVIDER: bedrock
+        AWS_REGION: !Ref AWSRegion
+        INCIDENTS_TABLE: !Ref IncidentsTable
+        HISTORY_TABLE: !Ref HistoryTable
+        DUPLICATE_THRESHOLD: "0.85"
+    Layers:
+      - !Ref CommonLayer
+    Tracing: Active
+    LoggingConfig:
+      LogFormat: JSON
+      ApplicationLogLevel: INFO
+      SystemLogLevel: WARN
+
+Parameters:
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+    Description: AWS Region for deployment
+
+  StageName:
+    Type: String
+    Default: prod
+    Description: API Gateway stage name
+
+  CorsOrigin:
+    Type: String
+    Default: "*"
+    Description: CORS allowed origin
+
+  DuplicateThreshold:
+    Type: Number
+    Default: 0.85
+    Description: Similarity threshold for duplicate detection
+
+  BedrockExtractionModel:
+    Type: String
+    Default: anthropic.claude-3-sonnet-20240229-v1:0
+    Description: Bedrock model ID for extraction
+
+  BedrockEmbeddingModel:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+    Description: Bedrock model ID for embeddings
+
+Resources:
+  # Common Lambda Layer for shared dependencies
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: frostline-common
+      Description: Common dependencies for Frostline
+      ContentUri: layers/common/
+      CompatibleRuntimes:
+        - python3.11
+      CompatibleArchitectures:
+        - arm64
+      RetentionPolicy: Retain
+
+  # DynamoDB Tables
+  IncidentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: frostline-incidents
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: GSI2
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  HistoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: frostline-status-history
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  # API Gateway
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref StageName
+      Cors:
+        AllowMethods: "GET,POST,PATCH,OPTIONS"
+        AllowHeaders: "Content-Type,Authorization"
+        AllowOrigin: !Ref CorsOrigin
+        MaxAge: 86400
+      Auth:
+        DefaultAuthorizer: NONE
+        Authorizers: {}
+      EndpointConfiguration: REGIONAL
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          MetricsEnabled: true
+          LoggingLevel: INFO
+          DataTraceEnabled: false
+          ThrottlingRateLimit: 1000
+          ThrottlingBurstLimit: 2000
+
+  # Lambda Functions
+  IncidentsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: frostline-incidents
+      CodeUri: backend/
+      Handler: app.main:app
+      Description: Frostline Incidents API
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref IncidentsTable
+        - DynamoDBWritePolicy:
+            TableName: !Ref IncidentsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref HistoryTable
+        - DynamoDBWritePolicy:
+            TableName: !Ref HistoryTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub arn:aws:bedrock:${AWSRegion}::foundation-model/${BedrockExtractionModel}
+                - !Sub arn:aws:bedrock:${AWSRegion}::foundation-model/${BedrockEmbeddingModel}
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/v1/incidents
+            Method: ANY
+        IncidentsIdEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/v1/incidents/{id}
+            Method: ANY
+        IncidentsHistoryEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/v1/incidents/{id}/history
+            Method: GET
+        IncidentsTransitionEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /api/v1/incidents/{id}/transition
+            Method: POST
+        HealthEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /health
+            Method: GET
+
+  # IAM Roles for Bedrock Access
+  BedrockAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: frostline-bedrock-access
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BedrockInvoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource:
+                  - !Sub arn:aws:bedrock:${AWSRegion}::foundation-model/${BedrockExtractionModel}
+                  - !Sub arn:aws:bedrock:${AWSRegion}::foundation-model/${BedrockEmbeddingModel}
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub https://${ApiGateway}.execute-api.${AWSRegion}.amazonaws.com/${StageName}/
+    Export:
+      Name: frostline-api-url
+
+  IncidentsTableName:
+    Description: Incidents DynamoDB table name
+    Value: !Ref IncidentsTable
+    Export:
+      Name: frostline-incidents-table
+
+  HistoryTableName:
+    Description: Status History DynamoDB table name
+    Value: !Ref HistoryTable
+    Export:
+      Name: frostline-history-table
