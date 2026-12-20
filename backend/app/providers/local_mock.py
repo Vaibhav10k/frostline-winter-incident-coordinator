@@ -202,6 +202,16 @@ class LocalMockProvider(AIProvider):
 
     def _generate_title(self, raw_text: str) -> str:
         """Generate a concise title from raw text."""
+        # Drop entire "Location:" first line (frontend format: "Location: <building>[, <room>]\n\n<description>")
+        stripped = raw_text.strip()
+        if stripped.lower().startswith("location:"):
+            newline_idx = stripped.find("\n")
+            if newline_idx != -1:
+                stripped = stripped[newline_idx + 1:].strip()
+            else:
+                stripped = ""
+            raw_text = stripped
+
         # Try to get first sentence
         sentences = re.split(r"[.!?]+", raw_text.strip())
         first_sentence = sentences[0].strip() if sentences else raw_text.strip()
@@ -230,6 +240,13 @@ class LocalMockProvider(AIProvider):
                     return f"{building}, {room}"
                 return building
             return str(loc)[:200]
+
+        # Check for "Location:" prefix on first line (frontend format: "Location: <building>[, <room>]\n\n<description>")
+        first_line = raw_text.split("\n", 1)[0].strip()
+        if first_line.lower().startswith("location:"):
+            location_part = first_line[len("Location:"):].strip()
+            if location_part:
+                return location_part
 
         # Common location patterns
         location_patterns = [

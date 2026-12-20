@@ -109,12 +109,38 @@ class TestLocalMockProvider:
         assert "Room 101" in result.structured_data.location
 
     @pytest.mark.asyncio
-    async def test_extraction_title_generation(self, provider: LocalMockProvider):
-        """Test title is generated from first sentence."""
+    async def test_extraction_location_from_raw_text_prefix(self, provider: LocalMockProvider):
+        """Test that 'Location:' prefix in raw_text is extracted correctly."""
+        # Frontend format: "Location: Hartwell Library, Ground floor corridor\n\nWater leaking..."
+        raw_text = "Location: Hartwell Library, Ground floor corridor\n\nWater leaking from ceiling near the stairs, floor is very slippery"
+        result = await provider.extract_structured_data(raw_text)
+
+        # Location should extract "Hartwell Library, Ground floor corridor" from the prefix
+        location = result.structured_data.location
+        assert "Hartwell Library" in location, f"Expected 'Hartwell Library' in location, got: '{location}'"
+        assert "Ground floor corridor" in location, f"Expected 'Ground floor corridor' in location, got: '{location}'"
+
+    @pytest.mark.asyncio
+    async def test_extraction_title_with_location_prefix(self, provider: LocalMockProvider):
+        """Test title drops entire 'Location:' first line and uses description text."""
+        # Frontend sends: "Location: Hartwell Library, Main entrance steps\n\nIcy steps near the entrance, two students slipped"
+        raw_text = "Location: Hartwell Library, Main entrance steps\n\nIcy steps near the entrance, two students slipped"
+        result = await provider.extract_structured_data(raw_text)
+
+        # Title should come from the description text, NOT from the location line
+        title = result.structured_data.title
+        assert "Hartwell" not in title, f"Title should not contain 'Hartwell', got: '{title}'"
+        assert "Main entrance" not in title, f"Title should not contain 'Main entrance', got: '{title}'"
+
+    @pytest.mark.asyncio
+    async def test_extraction_title_without_location_prefix(self, provider: LocalMockProvider):
+        """Test title generation unchanged when no 'Location:' prefix present."""
         raw_text = "Ice on walkway. This is the second sentence with more details."
         result = await provider.extract_structured_data(raw_text)
 
-        assert "Ice on walkway" in result.structured_data.title
+        # Title should start with the first sentence content
+        title = result.structured_data.title
+        assert "Ice on walkway" in title, f"Expected 'Ice on walkway' in title, got: '{title}'"
 
     @pytest.mark.asyncio
     async def test_extraction_long_title_truncation(self, provider: LocalMockProvider):
