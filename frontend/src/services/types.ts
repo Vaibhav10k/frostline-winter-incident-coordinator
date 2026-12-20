@@ -124,6 +124,15 @@ export interface UpdateIncidentPayload {
 
 export type UpdatedIncident = Pick<Incident, "id"> & Partial<Incident>;
 
+export interface DashboardRecentIncident {
+  incident_id: string;
+  title: string;
+  category: Category;
+  priority_level: PriorityLevel;
+  status: Status;
+  created_at: string;
+}
+
 export interface DashboardSummary {
   total_incidents: number;
   open_incidents: number;
@@ -131,7 +140,7 @@ export interface DashboardSummary {
   resolved_incidents: number;
   by_priority: Record<PriorityLevel, number>;
   by_category: Record<Category, number>;
-  recent_incidents: IncidentListItem[];
+  recent_incidents: DashboardRecentIncident[];
 }
 
 export interface Envelope<T> {

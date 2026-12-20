@@ -263,6 +263,17 @@ export const mockService: FrostlineService = {
   getDashboardSummary() {
     const all = incidents();
     const count = (test: (i: Incident) => boolean) => all.filter(test).length;
+    const recent = [...all]
+      .sort((a, b) => b.reported_at.localeCompare(a.reported_at))
+      .slice(0, 6)
+      .map((i) => ({
+        incident_id: i.id,
+        title: i.title,
+        category: i.category,
+        priority_level: i.priority as any,
+        status: i.status,
+        created_at: i.reported_at,
+      }));
     return respond({
       data: {
         total_incidents: all.length,
@@ -275,10 +286,7 @@ export const mockService: FrostlineService = {
         by_category: Object.fromEntries(
           CATEGORIES.map((category) => [category, count((i) => i.category === category)]),
         ) as Record<Category, number>,
-        recent_incidents: [...all]
-          .sort((a, b) => b.reported_at.localeCompare(a.reported_at))
-          .slice(0, 6)
-          .map(toListItem),
+        recent_incidents: recent,
       },
     });
   },

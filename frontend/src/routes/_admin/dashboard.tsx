@@ -195,23 +195,22 @@ function DashboardContent({ summary }: { summary: DashboardSummary }) {
         ) : (
           <ul className="divide-y divide-border">
             {summary.recent_incidents.map((incident) => (
-              <li key={incident.id}>
+              <li key={incident.incident_id}>
                 <Link
                   to="/incidents/$incidentId"
-                  params={{ incidentId: incident.id }}
+                  params={{ incidentId: incident.incident_id }}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/60"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{incident.title}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <span className="font-mono">{incident.id}</span>
+                      <span className="font-mono">{incident.incident_id}</span>
                       <CategoryLabel category={incident.category} className="text-xs text-muted-foreground" />
-                      <span className="truncate">{formatLocation(incident.location)}</span>
-                      <span>{formatDistanceToNow(new Date(incident.reported_at), { addSuffix: true })}</span>
+                      <span>{formatDistanceToNow(new Date(incident.created_at), { addSuffix: true })}</span>
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">
-                    <PriorityBadge level={incident.priority} score={incident.priority_score} />
+                    <PriorityBadge level={incident.priority_level} />
                     <StatusBadge status={incident.status} />
                   </div>
                 </Link>
