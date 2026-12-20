@@ -1,7 +1,7 @@
 """Configuration management for Frostline backend."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -46,6 +46,9 @@ class Settings(BaseSettings):
 
     # Logging
     log_level: str = Field(default="INFO", description="Log level")
+
+    # SQLite demo DB path (env var FROSTLINE_DB_PATH); defaults to "frostline_local.db" in sqlite.py
+    db_path: Optional[str] = Field(default=None, validation_alias="FROSTLINE_DB_PATH")
 
 
 @lru_cache

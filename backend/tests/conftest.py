@@ -6,6 +6,15 @@ import tempfile
 from typing import AsyncGenerator, Generator
 from uuid import uuid4
 
+# Force all app/db paths to a temp directory BEFORE any app import, so tests never touch
+# backend/frostline_local.db. See backend/app/persistence/sqlite.py fallback chain:
+#   db_path or settings.db_path or "frostline_local.db"
+os.environ["ENVIRONMENT"] = "local"
+os.environ["AI_PROVIDER"] = "local-mock"
+os.environ["DYNAMODB_ENDPOINT"] = ""  # Force SQLite
+os.environ["DEBUG"] = "true"
+os.environ["FROSTLINE_DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="frostline_tests_"), "frostline_local.db")
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient

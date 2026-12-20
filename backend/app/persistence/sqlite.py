@@ -22,7 +22,7 @@ class SQLiteIncidentRepository(IncidentRepository):
 
     def __init__(self, db_path: Optional[str] = None):
         settings = get_settings()
-        self.db_path = db_path or settings.dynamodb_endpoint or "frostline_local.db"
+        self.db_path = db_path or settings.db_path or "frostline_local.db"
         self._init_db()
 
     def _init_db(self) -> None:
@@ -327,7 +327,7 @@ class SQLiteStatusHistoryRepository(StatusHistoryRepository):
 
     def __init__(self, db_path: Optional[str] = None):
         settings = get_settings()
-        self.db_path = db_path or settings.dynamodb_endpoint or "frostline_local.db"
+        self.db_path = db_path or settings.db_path or "frostline_local.db"
         self._init_db()
 
     def _init_db(self) -> None:
