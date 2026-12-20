@@ -21,3 +21,12 @@ export function statusAfterAssigning(current: Status, assignedTo: string | null)
   if (assignedTo && (current === "SUBMITTED" || current === "UNDER_REVIEW")) return "ASSIGNED";
   return current;
 }
+
+/**
+ * Assigning an owner would set the status to "ASSIGNED", which the backend rejects from
+ * "SUBMITTED" (it only allows SUBMITTED -> UNDER_REVIEW or REJECTED). Until review has
+ * started the picker must stay read-only; afterwards (UNDER_REVIEW) assigning works as before.
+ */
+export function canAssign(current: Status): boolean {
+  return current !== "SUBMITTED";
+}

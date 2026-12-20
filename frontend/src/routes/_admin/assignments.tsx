@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, PageHeader, errorMessage } from "@/components/f
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ADMINISTRATORS } from "@/config/administrators";
-import { statusAfterAssigning } from "@/lib/incident-rules";
+import { statusAfterAssigning, canAssign } from "@/lib/incident-rules";
 import { formatLocation } from "@/lib/labels";
 import type { IncidentListItem, UpdateIncidentPayload, Status } from "@/services";
 import { incidentsQuery, useUpdateIncident } from "@/services/queries";
@@ -168,9 +168,14 @@ function AssignmentRow({ incident, compact = false }: { incident: IncidentListIt
           <AssigneeSelect
             value={incident.assigned_to}
             onChange={assign}
-            disabled={update.isPending}
+            disabled={update.isPending || !canAssign(incident.status)}
             className="w-full sm:w-56"
           />
+          {incident.status === "SUBMITTED" && (
+            <p className="w-full text-xs text-muted-foreground">
+              Start review first, then assign an administrator.
+            </p>
+          )}
           {incident.status === "SUBMITTED" && (
             <Button
               variant="outline"
