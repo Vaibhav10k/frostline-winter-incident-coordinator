@@ -60,9 +60,8 @@ def reset(path: Path) -> None:
         for name in tables:
             conn.execute(f'DELETE FROM "{name}"')
             print(f"Deleted all rows from {name}")
-        conn.execute("VACUUM")
         conn.commit()
-        print("VACUUM complete")
+        print("Reset complete")
     finally:
         conn.close()
 
