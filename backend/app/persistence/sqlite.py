@@ -28,11 +28,10 @@ class SQLiteIncidentRepository(IncidentRepository):
     def _init_db(self) -> None:
         """Initialize database schema."""
         with self._get_conn() as conn:
-            # Drop and recreate to ensure schema is up to date (test database)
-            conn.execute("DROP TABLE IF EXISTS incidents")
-            conn.execute("DROP TABLE IF EXISTS status_history")
+            # Create tables if missing. Existing databases are migrated in place
+            # (see _migrate_incidents_table) so stored incidents are preserved.
             conn.execute("""
-                CREATE TABLE incidents (
+                CREATE TABLE IF NOT EXISTS incidents (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
                     description TEXT NOT NULL,
@@ -50,6 +49,7 @@ class SQLiteIncidentRepository(IncidentRepository):
                     duplicate_of TEXT,
                     duplicate_group_id TEXT,
                     assigned_to TEXT,
+                    priority_reasons TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     resolved_at TEXT,
@@ -77,7 +77,7 @@ class SQLiteIncidentRepository(IncidentRepository):
                 ON incidents(duplicate_group_id)
             """)
             conn.execute("""
-                CREATE TABLE status_history (
+                CREATE TABLE IF NOT EXISTS status_history (
                     id TEXT PRIMARY KEY,
                     incident_id TEXT NOT NULL,
                     from_status TEXT,
@@ -96,7 +96,15 @@ class SQLiteIncidentRepository(IncidentRepository):
                 CREATE INDEX IF NOT EXISTS idx_status_history_changed_at
                 ON status_history(changed_at)
             """)
+            # Safe migration for existing frostline_local.db that lacks the column
+            self._migrate_incidents_table(conn)
             conn.commit()
+
+    def _migrate_incidents_table(self, conn: sqlite3.Connection) -> None:
+        """Add priority_reasons column to existing incidents table if missing."""
+        columns = [row["name"] for row in conn.execute("PRAGMA table_info(incidents)").fetchall()]
+        if "priority_reasons" not in columns:
+            conn.execute("ALTER TABLE incidents ADD COLUMN priority_reasons TEXT")
 
     @contextmanager
     def _get_conn(self):
@@ -110,8 +118,8 @@ class SQLiteIncidentRepository(IncidentRepository):
 
     def _row_to_incident(self, row: sqlite3.Row) -> Incident:
         """Convert SQLite row to Incident."""
-        priority_reasons = []
-        # Note: priority_reasons column was removed from Incident model
+        priority_reasons_raw = row["priority_reasons"] if "priority_reasons" in row.keys() else None
+        priority_reasons = json.loads(priority_reasons_raw) if priority_reasons_raw else []
 
         return Incident(
             id=UUID(row["id"]),
@@ -122,6 +130,7 @@ class SQLiteIncidentRepository(IncidentRepository):
             status=IncidentStatus(row["status"]),
             priority=IncidentPriority(row["priority"]),
             priority_score=row["priority_score"],
+            priority_reasons=priority_reasons,
             reporter_name=row["reporter_name"],
             reporter_contact=row["reporter_contact"],
             category=IncidentCategory(row["category"]),
@@ -145,8 +154,8 @@ class SQLiteIncidentRepository(IncidentRepository):
                     id, title, description, location, reported_at,
                     status, priority, priority_score, reporter_name,
                     reporter_contact, category, ai_extracted, ai_confidence, ai_provider,
-                    duplicate_of, duplicate_group_id, assigned_to, created_at, updated_at, resolved_at, resolution_note
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duplicate_of, duplicate_group_id, assigned_to, created_at, updated_at, resolved_at, resolution_note, priority_reasons
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 str(incident.id),
                 incident.title,
@@ -169,6 +178,7 @@ class SQLiteIncidentRepository(IncidentRepository):
                 incident.updated_at.isoformat(),
                 incident.resolved_at.isoformat() if incident.resolved_at else None,
                 incident.resolution_note,
+                json.dumps(incident.priority_reasons),
             ))
             conn.commit()
         return incident
@@ -194,7 +204,7 @@ class SQLiteIncidentRepository(IncidentRepository):
                     reported_at = ?, status = ?, priority = ?, priority_score = ?,
                     reporter_name = ?, reporter_contact = ?,
                     category = ?, ai_extracted = ?, ai_confidence = ?, ai_provider = ?,
-                    duplicate_of = ?, duplicate_group_id = ?, assigned_to = ?, updated_at = ?, resolved_at = ?, resolution_note = ?
+                    duplicate_of = ?, duplicate_group_id = ?, assigned_to = ?, updated_at = ?, resolved_at = ?, resolution_note = ?, priority_reasons = ?
                 WHERE id = ?
             """, (
                 incident.title,
@@ -216,6 +226,7 @@ class SQLiteIncidentRepository(IncidentRepository):
                 incident.updated_at.isoformat(),
                 incident.resolved_at.isoformat() if incident.resolved_at else None,
                 incident.resolution_note,
+                json.dumps(incident.priority_reasons),
                 str(incident.id),
             ))
             conn.commit()

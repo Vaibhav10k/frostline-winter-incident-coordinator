@@ -467,7 +467,7 @@ async def get_incident_history(
             to_status=h.to_status,
             changed_by=h.changed_by,
             note=h.note,
-            changed_at=h.changed_at,
+            changed_at=h.changed_at.isoformat() + "Z",
         )
         for h in history
     ]

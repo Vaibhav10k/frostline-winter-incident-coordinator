@@ -409,6 +409,76 @@ class TestIncidentEndpoints:
         for cat in ["ICE", "SNOW", "HEATING", "POWER", "ACCESSIBILITY", "OTHER"]:
             assert cat in summary["by_category"]
 
+    @pytest.mark.asyncio
+    async def test_history_changed_at_ends_with_z(self, async_client: AsyncClient):
+        """Test that status history changed_at is ISO 8601 with trailing Z."""
+        create_response = await async_client.post(
+            "/api/v1/incidents",
+            json={"raw_text": "Heating failure in building"},
+        )
+        assert create_response.status_code == 201
+        incident_id = create_response.json()["data"]["id"]
+
+        # Transition status to generate a history entry
+        await async_client.patch(
+            f"/api/v1/incidents/{incident_id}", json={"status": "UNDER_REVIEW"}
+        )
+
+        response = await async_client.get(f"/api/v1/incidents/{incident_id}/history")
+        assert response.status_code == 200
+
+        data = response.json()
+        history = data["history"]
+        assert len(history) > 0
+        for entry in history:
+            assert entry["changed_at"].endswith("Z"), (
+                f"changed_at should end with 'Z', got {entry['changed_at']!r}"
+            )
+
+    @pytest.mark.asyncio
+    async def test_priority_reasons_post_get_consistency(self, async_client: AsyncClient):
+        """Test that priority_reasons returned by POST matches GET /incidents/{id}."""
+        create_response = await async_client.post(
+            "/api/v1/incidents",
+            json={"raw_text": "Power outage in the main hall"},
+        )
+        assert create_response.status_code == 201
+        incident_id = create_response.json()["data"]["id"]
+
+        create_payload = create_response.json()["data"]
+        create_reasons = create_payload.get("priority_reasons", [])
+
+        # GET immediately after POST should return the same priority_reasons
+        get_response = await async_client.get(f"/api/v1/incidents/{incident_id}")
+        assert get_response.status_code == 200
+        get_reasons = get_response.json()["data"].get("priority_reasons", [])
+
+        assert create_reasons == get_reasons, (
+            f"POST priority_reasons {create_reasons} != GET {get_reasons}"
+        )
+
+        # Override priority to ensure priority_reasons is populated and persisted
+        update_payload = {
+            "priority_override": {
+                "level": "CRITICAL",
+                "reason": "Immediate safety concern identified"
+            }
+        }
+        update_response = await async_client.patch(
+            f"/api/v1/incidents/{incident_id}", json=update_payload
+        )
+        assert update_response.status_code == 200
+        update_reasons = update_response.json()["data"].get("priority_reasons", [])
+
+        # GET after update should reflect the persisted override reasons
+        get_response = await async_client.get(f"/api/v1/incidents/{incident_id}")
+        assert get_response.status_code == 200
+        get_reasons_after_update = get_response.json()["data"].get("priority_reasons", [])
+
+        assert update_reasons == get_reasons_after_update, (
+            f"UPDATE priority_reasons {update_reasons} != GET {get_reasons_after_update}"
+        )
+
 
 class TestDuplicateDetectionAPI:
     """Tests for duplicate detection via API."""
