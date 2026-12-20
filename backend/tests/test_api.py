@@ -197,6 +197,52 @@ class TestIncidentEndpoints:
         assert response.status_code == 404
 
     @pytest.mark.asyncio
+    async def test_list_incidents_shows_assigned_to(self, async_client: AsyncClient):
+        """Test that GET /incidents list item includes assigned_to after PATCH assignment."""
+        create_response = await async_client.post(
+            "/api/v1/incidents",
+            json={"raw_text": "Incident for list assignment round-trip"},
+        )
+        incident_id = create_response.json()["data"]["id"]
+
+        # First transition to under_review
+        await async_client.patch(
+            f"/api/v1/incidents/{incident_id}", json={"status": "UNDER_REVIEW"}
+        )
+
+        # Then assign incident
+        await async_client.patch(
+            f"/api/v1/incidents/{incident_id}",
+            json={"status": "ASSIGNED", "assignee": "admin_001"},
+        )
+
+        # GET /incidents list should include assigned_to
+        response = await async_client.get("/api/v1/incidents")
+        assert response.status_code == 200
+
+        data = response.json()
+        listed = next(i for i in data["incidents"] if i["id"] == incident_id)
+        assert listed["assigned_to"] == "admin_001"
+
+    @pytest.mark.asyncio
+    async def test_get_incident_shows_ai_provider(self, async_client: AsyncClient):
+        """Test that GET /incidents/{id} response includes ai_provider."""
+        create_response = await async_client.post(
+            "/api/v1/incidents",
+            json={"raw_text": "Heating failure in building"},
+        )
+        assert create_response.status_code == 201
+        incident_id = create_response.json()["data"]["id"]
+
+        response = await async_client.get(f"/api/v1/incidents/{incident_id}")
+        assert response.status_code == 200
+
+        data = response.json()
+        incident = data["data"]
+        assert "ai_provider" in incident
+        assert incident["ai_provider"] is not None
+
+    @pytest.mark.asyncio
     async def test_update_incident_assignment(self, async_client: AsyncClient):
         """Test assigning an incident."""
         create_response = await async_client.post(

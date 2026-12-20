@@ -51,6 +51,8 @@ class IncidentResponse(BaseModel):
     category: IncidentCategory
     ai_extracted: bool
     ai_confidence: float
+    ai_provider: Optional[str] = None
+    assigned_to: Optional[str] = None
     duplicate_of: Optional[UUID] = None
     created_at: datetime
     updated_at: datetime

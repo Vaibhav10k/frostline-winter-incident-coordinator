@@ -76,6 +76,8 @@ Currently none (admin endpoints protected by infrastructure-level auth in produc
   "category": "ICE",
   "ai_extracted": true,
   "ai_confidence": 0.92,
+  "ai_provider": "local-mock",
+  "assigned_to": null,
   "duplicate_of": "uuid|null",
   "created_at": "ISO 8601 datetime",
   "updated_at": "ISO 8601 datetime"
@@ -121,6 +123,8 @@ Currently none (admin endpoints protected by infrastructure-level auth in produc
       "category": "ICE",
       "ai_extracted": true,
       "ai_confidence": 0.92,
+      "ai_provider": "local-mock",
+      "assigned_to": null,
       "duplicate_of": "uuid|null",
       "created_at": "ISO 8601 datetime",
       "updated_at": "ISO 8601 datetime"
