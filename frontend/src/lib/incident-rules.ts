@@ -2,6 +2,28 @@
 // allowed status transitions; these only save a round trip for the obvious cases.
 import type { Status } from "@/services";
 
+/**
+ * Backend-valid next statuses per current status, mirroring
+ * backend/app/models/status.py VALID_TRANSITIONS exactly.
+ * Keeping them in sync with the backend prevents offering statuses
+ * the API rejects (e.g. ASSIGNED -> RESOLVED).
+ */
+export const ALLOWED_NEXT_STATUSES: Record<Status, Status[]> = {
+  SUBMITTED: ["UNDER_REVIEW", "REJECTED"],
+  UNDER_REVIEW: ["IN_PROGRESS", "REJECTED", "SUBMITTED", "ASSIGNED"],
+  ASSIGNED: ["IN_PROGRESS"],
+  IN_PROGRESS: ["RESOLVED", "UNDER_REVIEW"],
+  RESOLVED: ["CLOSED", "IN_PROGRESS"],
+  CLOSED: [],
+  REJECTED: ["SUBMITTED"],
+};
+
+/** Current status plus the statuses the backend allows transitioning to from it. */
+export function statusOptionsFor(current: Status): Status[] {
+  const next = ALLOWED_NEXT_STATUSES[current];
+  return [current, ...next.filter((s) => s !== current)];
+}
+
 export function validateIncidentChange(input: {
   status: Status;
   assignedTo: string | null;

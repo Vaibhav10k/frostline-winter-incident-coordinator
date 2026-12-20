@@ -23,11 +23,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { statusAfterAssigning, validateIncidentChange } from "@/lib/incident-rules";
+import { statusAfterAssigning, statusOptionsFor, validateIncidentChange } from "@/lib/incident-rules";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/labels";
 import {
   PRIORITY_LEVELS,
-  STATUSES,
   type Incident,
   type PriorityLevel,
   type Status,
@@ -98,7 +97,7 @@ export function ManagePanel({ incident }: { incident: Incident }) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {STATUSES.map((s) => (
+              {statusOptionsFor(status).map((s) => (
                 <SelectItem key={s} value={s}>
                   {STATUS_LABELS[s]}
                 </SelectItem>
